@@ -118,7 +118,93 @@ Arquitetura: já tem `models/`, `routes/`, `services/`, `utils/`, mas sem contro
 
 ## C) Resultados
 
-> Seção preenchida após a execução da skill nos 3 projetos (relatórios em `reports/`, logs de boot/endpoints e checklists). **Pendente.**
+> **Nota de transparência sobre a execução:** as 3 execuções foram feitas em uma única sessão do Claude Code, carregando a skill via a ferramenta `Skill` e seguindo o `SKILL.md` de cada projeto (fases 1 e 2 impressas, pausa no `[y/n]`, confirmação `y` e fase 3). Não foram 3 chamadas separadas de `claude "/refactor-arch"` dentro de cada pasta. Para reproduzir exatamente como no enunciado, use os comandos da seção D.
+
+### Resumo dos relatórios de auditoria
+
+| Projeto | Stack | Arquivos / linhas | CRITICAL | HIGH | MEDIUM | LOW | Total | APIs deprecated |
+|---|---|---|---|---|---|---|---|---|
+| 1 — code-smells-project | Python/Flask 3.1.1 | 4 / ~780 | 4 | 4 | 5 | 3 | **16** | nenhuma |
+| 2 — ecommerce-api-legacy | Node/Express 4 | 3 / ~180 | 4 | 4 | 4 | 4 | **16** | 2 (`let`/callbacks e erros em texto) |
+| 3 — task-manager-api | Python/Flask 3.0.0 | 15 / ~1158 | 3 | 4 | 8 | 3 | **18** | 2 (`Query.get`, `datetime.utcnow`) |
+
+Relatórios completos: [`reports/audit-project-1.md`](reports/audit-project-1.md), [`reports/audit-project-2.md`](reports/audit-project-2.md), [`reports/audit-project-3.md`](reports/audit-project-3.md). Todos os 3 atingem os critérios de aceite (stack detectada, 5+ findings, ao menos 1 CRITICAL/HIGH, aplicação funcionando).
+
+### Antes / depois da estrutura
+
+**Projeto 1** — 4 arquivos planos (`app.py`, `controllers.py`, `models.py`, `database.py`) viraram:
+```
+app.py  +  src/{app_factory.py, config/, database/, models/ (4), controllers/ (4),
+           views/ (4 Blueprints), middlewares/ (error_handler, auth), services/, utils/}
+```
+
+**Projeto 2** — `src/{app.js, AppManager.js, utils.js}` (God Class) viraram:
+```
+src/{app.js, config/, database/, models/ (4), controllers/ (3), routes/, middlewares/ (auth, errorHandler),
+     services/ (password, payment, cache), utils/ (errors, logger)}
+```
+
+**Projeto 3** — já tinha `models/ routes/ services/ utils/`; a skill **manteve** essas pastas e adicionou o que faltava:
+```
++ config/settings.py   + controllers/ (4)   + middlewares/ (auth, error_handler)
++ routes/category_routes.py (tirado de report_routes.py)   + services/token_service.py
++ utils/{errors, validators, dates}.py   - utils/helpers.py (substituído, estava sem uso)
+```
+As rotas passaram a só mapear URL para controller (`task_routes.py`: 299 → 45 linhas).
+
+### Checklist de validação
+
+**Projeto 1 — code-smells-project**
+- Fase 1: [x] linguagem [x] framework [x] domínio [x] 4 arquivos / ~780 linhas conferidos com `wc -l`
+- Fase 2: [x] segue o template [x] arquivo:linha verificados [x] ordenado CRITICAL → LOW [x] 16 findings (mín. 5) [x] deprecated checado (nenhuma encontrada) [x] pausou e pediu confirmação
+- Fase 3: [x] estrutura MVC [x] config em módulo, sem segredo [x] models [x] views/routes [x] controllers [x] error handling central [x] entry point (`app.py` + `create_app`) [x] app inicia [x] endpoints respondem
+
+**Projeto 2 — ecommerce-api-legacy**
+- Fase 1: [x] linguagem [x] framework [x] domínio (LMS com checkout) [x] 3 arquivos / ~180 linhas
+- Fase 2: [x] template [x] linhas verificadas [x] ordenado [x] 16 findings [x] deprecated (2) [x] pausou e pediu confirmação
+- Fase 3: [x] MVC [x] config por env [x] models [x] routes [x] controllers [x] `errorHandler` central [x] entry point (`src/app.js`) [x] app inicia [x] endpoints respondem
+
+**Projeto 3 — task-manager-api**
+- Fase 1: [x] Python/Flask [x] domínio Task Manager [x] 15 arquivos / ~1158 linhas [x] arquitetura "parcialmente em camadas" identificada
+- Fase 2: [x] template [x] linhas verificadas [x] ordenado [x] 18 findings, inclusive os de camadas existentes e ignoradas [x] deprecated (2) [x] pausou e pediu confirmação
+- Fase 3: [x] MVC (camadas existentes preservadas) [x] config em módulo [x] models com queries agrupadas [x] routes [x] controllers [x] error handler central [x] entry point (`create_app`) [x] app inicia [x] endpoints respondem
+
+### Evidência de funcionamento
+
+Para cada projeto, o app **original** foi subido numa cópia, recebeu uma sequência fixa de requisições (sucesso e erro) e as respostas foram salvas como baseline; o app refatorado recebeu a mesma sequência e as saídas foram comparadas com `diff`.
+
+| Projeto | Requisições do contrato | Idênticas ao baseline | Diferenças |
+|---|---|---|---|
+| 1 | 31 | 28 | `senha` removida de GET /usuarios, GET /usuarios/1 e GET /health sem segredos |
+| 2 | 9 | 3 (os sucessos) | Erros em JSON (antes texto), DELETE em cascata, rota inexistente em JSON |
+| 3 | 45 | 45 (exceto campo `password`) | Campo `password` não é mais devolvido |
+
+Trechos do log do projeto 1 (original vs refatorado):
+```
+GET /health  200  {"secret_key": "minha-chave-super-secreta-123", "db_path": "loja.db", "debug": true, ...}   # antes
+GET /health  200  {"counts": {...}, "database": "connected", "status": "ok", "versao": "1.0.0"}              # depois
+POST /login (SQL injection)  -> 401                                                                            # depois
+POST /admin/reset-db  sem token -> 401 | com token -> 200 | sem ADMIN_TOKEN -> 403
+```
+Projeto 2 (log do servidor refatorado; o cartão aparece mascarado):
+```
+INFO LMS API rodando na porta 3055
+INFO Processando pagamento de 497 no cartão ****4444
+```
+
+### Mudanças intencionais de contrato (correções de segurança)
+
+- **P1:** senhas com hash (pbkdf2) e fora das respostas; `/admin/query` removido; `/admin/reset-db` exige `X-Admin-Token`; `/health` sem segredos; validação do PUT de produto igual ao POST.
+- **P2:** rotas admin exigem `X-Admin-Token`; novo usuário no checkout exige `pwd`; pagamento recusado não cria usuário; DELETE remove matrículas e pagamentos; erros em JSON; senhas com scrypt.
+- **P3:** `password` fora das respostas; hash pbkdf2; login devolve token assinado (antes um token falso fixo); POST/PUT/DELETE de tasks e categorias e PUT de usuário exigem `Authorization: Bearer`; DELETE de usuário exige admin; criar usuário com `role` diferente de `user` exige admin; erros 404 de rota em JSON.
+
+### Observações sobre o comportamento da skill em stacks diferentes
+
+- **Monolito (projetos 1 e 2):** a skill cria todas as camadas. Nos dois, os maiores ganhos vieram de poucos anti-patterns CRITICAL (SQL injection, segredos, senha, endpoints sem auth).
+- **Node (projeto 2):** o catálogo precisou de sinais próprios (callbacks aninhados, contadores `pending--`), e o playbook de Node (promisify, `runInTransaction`, `next(err)`) foi usado de fato. O projeto não tinha SQL injection, e a skill não inventou um finding: todas as queries já eram parametrizadas.
+- **Parcialmente organizado (projeto 3):** as seções do catálogo sobre camadas existentes e ignoradas fizeram diferença. Foram achados `NotificationService`, `process_task_data` e `Task.is_overdue()` existentes e não usados, e a regra "atrasada" copiada 6 vezes. A Fase 3 reaproveitou `models/`, `routes/` e `services/` em vez de recriar tudo.
+- **Armadilhas do ambiente, registradas no playbook:** `hashlib.scrypt` ausente em alguns Pythons do macOS (`pbkdf2:sha256` explícito), porta 5000 ocupada pelo AirPlay, e `pkill -f python` que não encontra o processo (guardar o PID).
+- **Limite honesto:** a validação cobre o contrato de requisições que escrevi para cada projeto; não há suíte de testes automatizados no repositório.
 
 ---
 
