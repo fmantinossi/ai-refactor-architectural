@@ -38,7 +38,7 @@ Node/Express: `src/config/index.js`, `src/database/index.js`, `src/models/*.js`,
 - Contêm a **lógica de negócio** (cálculo de total/desconto, transição de status, regras de estoque). Se a regra for grande/reutilizável, extraia para `services/` chamado pelo controller.
 - Não montam SQL, não conhecem detalhes de conexão.
 - Lançam exceções de domínio (`NotFoundError`, `ValidationError`) em vez de montar respostas de erro repetidas; o error handler centralizado converte em HTTP.
-- Dependências (db, serviços) recebidas por injeção (parâmetro/construtor) quando possível.
+- Dependências (db, serviços) recebidas por injeção (parâmetro/construtor/factory). Models e controllers nunca importam o módulo de conexão; só o composition root o faz.
 
 ### Views / Routes (View)
 - Declaram **URL + método HTTP → função do controller**. Extraem dados do request (body, params, query) e devolvem a resposta serializada com o status code.

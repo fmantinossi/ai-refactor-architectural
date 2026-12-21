@@ -153,7 +153,22 @@ def create_app():
     app.teardown_appcontext(close_db)
     ...
 ```
-**Node:** em vez de `new Database(':memory:')` no constructor e `globalCache` exportado, crie a conexão no módulo `database` e injete-a nos models (`createUserModel(db)`); cache/estado vira um módulo com interface (`cache.set/get`) sem exportar o objeto mutável cru.
+**Node (obrigatório, as duas metades):** (1) a conexão vive só no módulo `database` (um objeto com `run/get/all/runInTransaction`); (2) models e controllers **não** dão `require('../database')`: são factories que recebem a conexão e o composition root (`app.js`) é o único que importa `database` e injeta.
+```js
+// models/userModel.js  — sem require('../database')
+const createUserModel = (db) => ({
+  findByEmail: (email) => db.get('SELECT id FROM users WHERE email = ?', [email]),
+  create: async (name, email, hash, executor = db) =>
+    (await executor.run('INSERT INTO users (name, email, pass) VALUES (?, ?, ?)', [name, email, hash])).lastID,
+});
+module.exports = { createUserModel };
+
+// controllers/checkoutController.js
+const createCheckoutController = ({ db, models, services }) => ({ checkout: async (req, res) => { /* ... */ } });
+
+// app.js (composition root): db = require('./database'); models = { user: createUserModel(db), ... }
+```
+Cache/estado vira um módulo com interface (`cache.set/get`) sem exportar o objeto mutável cru. **Verificação:** `grep -rn "require('../database')" src/models src/controllers src/services` deve retornar vazio.
 
 ---
 
