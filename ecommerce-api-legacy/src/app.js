@@ -3,15 +3,31 @@ const express = require('express');
 const config = require('./config');
 const database = require('./database');
 const passwordService = require('./services/passwordService');
-const routes = require('./routes');
+const { createModels } = require('./models');
+const { createCheckoutController } = require('./controllers/checkoutController');
+const { createReportController } = require('./controllers/reportController');
+const { createUserController } = require('./controllers/userController');
+const { createRouter } = require('./routes');
 const { errorHandler, notFound } = require('./middlewares/errorHandler');
 const logger = require('./utils/logger');
 
-const app = express();
-app.use(express.json());
-app.use('/api', routes);
-app.use(notFound);
-app.use(errorHandler);
+// Único lugar que conhece a conexão concreta: cria os models com ela e injeta nos controllers.
+function createApp(db = database) {
+  const models = createModels(db);
+  const router = createRouter({
+    checkoutController: createCheckoutController({ db, models }),
+    reportController: createReportController({ models }),
+    userController: createUserController({ db }),
+  });
+  const instance = express();
+  instance.use(express.json());
+  instance.use('/api', router);
+  instance.use(notFound);
+  instance.use(errorHandler);
+  return instance;
+}
+
+const app = createApp();
 
 async function start() {
   await database.initSchema(passwordService.hashPassword);
@@ -23,3 +39,4 @@ if (require.main === module) {
 }
 
 module.exports = app;
+module.exports.createApp = createApp;

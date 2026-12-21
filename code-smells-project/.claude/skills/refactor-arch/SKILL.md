@@ -74,11 +74,13 @@ Regras de qualidade: mínimo de 5 findings quando o código os justificar; pelo 
    - Projeto monolítico/desestruturado → criar todas as camadas.
    - Projeto parcialmente em camadas → manter o que já está correto, mover lógica de negócio das rotas para controllers/services, extrair config, centralizar erros. **Não reescreva do zero o que já funciona.**
 4. Aplique as transformações do playbook, na ordem: config → database/models → controllers → views/routes → middlewares/error handling → entry point (composition root). Use o idioma e as convenções da stack detectada (não imponha estrutura Python em Node ou vice-versa).
+   **Aplique cada Recommendation do finding por inteiro, não só a primeira metade.** Para cada finding resolvido, releia o campo `Recommendation` do relatório e confirme que *todas* as ações citadas foram feitas (ex.: "conexão no módulo de database **e** injeção nos models" exige as duas). Ao terminar o passo 4, faça um grep de verificação: nenhum model/controller/service pode importar o módulo de database/conexão diretamente (Node: `require('../database')`; Python: `from database import`/`get_db()` dentro de models); só o composition root importa a conexão e a entrega por parâmetro (`createXModel(db)`, `UserModel(db)`).
 5. Preserve rotas, métodos HTTP, nomes de campos e status codes originais.
 6. Remova arquivos obsoletos que foram totalmente substituídos.
 7. **Valide** (obrigatório):
    - Instale dependências se necessário; rode o app (em background) e confirme que **inicia sem erros**.
    - Repita cada request do baseline e compare com o original; todos os endpoints devem responder com os mesmos status/formato.
+   - Confira finding a finding que a Recommendation foi aplicada integralmente (inclusive injeção de dependência: grep por `require('../database')` / import direto de conexão em `models/`, `controllers/`, `services/` deve retornar vazio).
    - Faça um grep final pelos sinais de detecção do catálogo para confirmar que os anti-patterns CRITICAL/HIGH reportados não existem mais.
    - Pare o processo que você iniciou.
    - Se algo falhar, corrija e valide de novo; não declare sucesso sem evidência.
