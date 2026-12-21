@@ -144,8 +144,6 @@ src/{app.js (composition root), config/, database/, models/ (4 factories + index
      services/ (password, payment, cache), utils/ (errors, logger)}
 ```
 F-07 aplicado por inteiro: a conexão vive em `database/`, e models/controllers são factories (`createUserModel(db)`, `createCheckoutController({ db, models })`) que recebem a conexão. Somente `app.js` importa `database` (`grep -rn "require('../database')" src/models src/controllers` retorna vazio). A skill (Fase 3 e PB-05) foi reforçada para exigir a Recommendation completa e rodar esse grep de verificação.
-```
-```
 
 **Projeto 3** — já tinha `models/ routes/ services/ utils/`; a skill **manteve** essas pastas e adicionou o que faltava:
 ```
