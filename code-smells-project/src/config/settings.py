@@ -1,9 +1,11 @@
 """Configuração central da aplicação. Valores sensíveis vêm de variáveis de ambiente."""
 import os
+import secrets
 
 
 class Settings:
-    SECRET_KEY = os.environ.get("SECRET_KEY", "dev-only-change-me")
+    # Assina os tokens. Sem a variável, é aleatória e os tokens expiram no restart.
+    SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
     DEBUG = os.environ.get("FLASK_DEBUG", "0") == "1"
     HOST = os.environ.get("HOST", "127.0.0.1")
     PORT = int(os.environ.get("PORT", "5000"))
@@ -11,10 +13,12 @@ class Settings:
     # Rotas /admin/* só funcionam quando um token é configurado.
     ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN")
     CORS_ORIGINS = os.environ.get("CORS_ORIGINS", "*")
+    TOKEN_MAX_AGE_SECONDS = int(os.environ.get("TOKEN_MAX_AGE_SECONDS", str(8 * 3600)))
     VERSION = "1.0.0"
 
 
 # Constantes de negócio
+TIPO_ADMIN = "admin"
 CATEGORIAS_VALIDAS = ("informatica", "moveis", "vestuario", "geral", "eletronicos", "livros")
 STATUS_PEDIDO_VALIDOS = ("pendente", "aprovado", "enviado", "entregue", "cancelado")
 NOME_PRODUTO_MIN = 2

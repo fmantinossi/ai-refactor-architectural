@@ -1,5 +1,6 @@
 """Fluxo dos casos de uso de usuários e login."""
 from src.models import usuario_model
+from src.services.token_service import emitir_token
 from src.utils.errors import AuthenticationError, NotFoundError
 from src.utils.validators import validate_login, validate_usuario
 
@@ -25,4 +26,5 @@ def login(dados):
     usuario = usuario_model.autenticar(email, senha)
     if not usuario:
         raise AuthenticationError("Email ou senha inválidos", sucesso=False)
-    return {"dados": usuario, "sucesso": True, "mensagem": "Login OK"}, 200
+    return {"dados": usuario, "sucesso": True, "mensagem": "Login OK",
+            "token": emitir_token(usuario)}, 200

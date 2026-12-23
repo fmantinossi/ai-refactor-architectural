@@ -137,3 +137,75 @@ Total: 18 findings
 ================================
 
 Phase 2 complete. Proceed with refactoring (Phase 3)? [y/n]
+
+---
+
+# Segunda execução (2026-12-23)
+
+Auditoria do código já refatorado, com a skill revisada (verificação de SQL/acesso a dados nos controllers e PB-18). Linhas referem-se ao código **antes** das correções desta execução (commit `9208c02`). O relatório acima é o da primeira execução e foi mantido como estava. O pedido desta revisão foi tratado como o `y` da Fase 2; não houve pausa separada.
+
+```
+================================
+ARCHITECTURE AUDIT REPORT
+================================
+Project: task-manager-api
+Stack:   Python + Flask
+
+## Summary
+CRITICAL: 2 | HIGH: 1 | MEDIUM: 1 | LOW: 0
+Deprecated APIs: none found
+
+## Findings
+
+### [CRITICAL] R-01 — Rotas de leitura sem autenticação (AP-05)
+File: routes/user_routes.py:10, 15, 37; routes/report_routes.py:9, 14; routes/task_routes.py:10, 15, 20, 25; routes/category_routes.py:10
+Description: A primeira execução protegeu apenas as escritas. `GET /users`, `/users/<id>` e `/users/<id>/tasks` seguiam públicas, assim como os relatórios, que devolvem nomes e e-mail.
+Impact: Qualquer cliente lista contas, papéis e tarefas de qualquer pessoa.
+Recommendation: Autorização também nas leituras, com checagem de dono (Playbook PB-18).
+
+### [CRITICAL] R-02 — Default público para a chave de assinatura (AP-02)
+File: config/settings.py:6
+Description: `SECRET_KEY` cai em um valor literal versionado quando a variável não existe.
+Impact: Com autenticação por token, quem lê o repositório assina um token de admin.
+Recommendation: Sem `SECRET_KEY` no ambiente, gerar chave aleatória (Playbook PB-01).
+
+### [HIGH] R-03 — Acesso a dados dentro dos controllers (AP-07)
+File: controllers/category_controller.py:3, 11; controllers/report_controller.py:5, 26, 27, 53; controllers/task_controller.py:11, 15, 23, 31; controllers/user_controller.py:3, 17, 99
+Description: Controllers importam `db` e chamam `db.session` e `Model.query` direto.
+Impact: Controller acoplado ao ORM, contra a regra de dependência da própria skill.
+Recommendation: Consultas e exclusões como métodos dos models (Playbook PB-03).
+
+### [MEDIUM] R-04 — Escrita de tasks e categorias sem checagem de dono ou papel (AP-05)
+File: routes/task_routes.py:30-45; routes/category_routes.py:15-30
+Description: Qualquer usuário logado altera ou apaga task e categoria de qualquer um.
+Impact: Um usuário comum mexe nos dados dos outros.
+Recommendation: Definir a regra de posse de tasks e o papel que administra categorias (Playbook PB-18).
+
+
+================================
+Total: 4 findings
+================================
+```
+
+## Resultado da Fase 3
+
+R-01 a R-04 resolvidos. Após R-01 a R-03, 64 requisições antes e depois, sem nenhum 5xx; todas as diferenças são leituras que passaram a responder 401 ou 403. O R-04 foi corrigido em seguida, com a regra definida pelo responsável do projeto: task só é criada, alterada ou apagada pelo dono (`user_id`) ou por admin (task sem dono é restrita a admin, e o dono não a transfere), e categorias só são escritas por admin. No roteiro ampliado para 86 requisições, sem nenhum 5xx, as diferenças são as escritas agora negadas e os efeitos delas no estado do banco.
+
+| Verificação | Resultado |
+|---|---|
+| A: import da conexão em controllers/routes/services | 0 (antes: 4) |
+| B: SQL e acesso direto a dados em controllers/routes/services | 0 (antes: 9) |
+| C: rotas sem token | só `/`, `/health`, `/login`, `POST /users` |
+
+| Rota | Acesso |
+|---|---|
+| `GET /`, `GET /health` | público (status) |
+| `POST /login`, `POST /users` | público (entrada e cadastro; `role` privilegiado exige admin) |
+| `GET /tasks*`, `GET /categories` | logado |
+| `POST /tasks`, `PUT/DELETE /tasks/<id>` | dono da task ou admin |
+| `POST/PUT/DELETE /categories` | admin |
+| `GET /users/<id>`, `/users/<id>/tasks`, `/reports/user/<id>` | dono ou admin |
+| `PUT /users/<id>` | logado; o controller exige dono ou admin |
+| `GET /users`, `GET /reports/summary`, `DELETE /users/<id>` | admin |
+
+Limite conhecido: o papel vem do token, então mudança de `role` ou desativação só vale após novo login (o token expira em 8 h).

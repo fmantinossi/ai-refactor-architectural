@@ -1,6 +1,5 @@
 """Casos de uso de categorias."""
 from config.settings import DEFAULT_COLOR
-from database import db
 from models import Category
 from models.base import commit_or_fail
 from utils.errors import NotFoundError, ValidationError
@@ -8,7 +7,7 @@ from utils.validators import require_json
 
 
 def _category_or_404(cat_id):
-    cat = db.session.get(Category, cat_id)
+    cat = Category.find_by_id(cat_id)
     if not cat:
         raise NotFoundError('Categoria não encontrada')
     return cat

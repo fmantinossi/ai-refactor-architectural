@@ -125,3 +125,61 @@ Total: 16 findings
 ================================
 
 Phase 2 complete. Proceed with refactoring (Phase 3)? [y/n]
+
+---
+
+# Segunda execução (2026-12-23)
+
+Auditoria do código já refatorado, com a skill revisada (verificação de SQL/acesso a dados nos controllers e PB-18). Linhas referem-se ao código **antes** das correções desta execução (commit `9208c02`). O relatório acima é o da primeira execução e foi mantido como estava. O pedido desta revisão foi tratado como o `y` da Fase 2; não houve pausa separada.
+
+```
+================================
+ARCHITECTURE AUDIT REPORT
+================================
+Project: code-smells-project
+Stack:   Python + Flask
+
+## Summary
+CRITICAL: 2 | HIGH: 0 | MEDIUM: 0 | LOW: 0
+Deprecated APIs: none found
+
+## Findings
+
+### [CRITICAL] R-01 — Rotas de dados e de escrita sem autenticação (AP-05)
+File: src/views/usuario_routes.py:9, 14; src/views/pedido_routes.py:9, 14, 19, 24; src/views/sistema_routes.py:20; src/views/produto_routes.py:24, 29, 34
+Description: Só `/admin/reset-db` era protegido. Usuários, pedidos e relatório de vendas eram legíveis por qualquer um, e produtos e status de pedido podiam ser alterados sem identidade.
+Impact: Vazamento de dados pessoais e de faturamento; catálogo e pedidos alteráveis.
+Recommendation: Token assinado no login e autorização por rota, inclusive leituras (Playbook PB-18).
+
+### [CRITICAL] R-02 — Default público para a chave de assinatura (AP-02)
+File: src/config/settings.py:6
+Description: `SECRET_KEY` cai em um valor literal versionado quando a variável não existe.
+Impact: Com autenticação por token, quem lê o repositório assina um token de admin.
+Recommendation: Sem `SECRET_KEY` no ambiente, gerar chave aleatória (Playbook PB-01).
+
+
+================================
+Total: 2 findings
+================================
+```
+
+## Resultado da Fase 3
+
+Os 2 findings foram resolvidos. 60 requisições antes e depois, sem nenhum 5xx; as diferenças vêm das rotas agora protegidas (e do estado do banco que deixou de ser alterado por anônimos) e do campo `token` no login.
+
+| Verificação | Resultado |
+|---|---|
+| A: import da conexão em controllers/routes/services | 0 |
+| B: SQL e acesso direto a dados em controllers/routes/services | 0 |
+| C: rotas sem token | só `/`, `/health`, `/login`, `POST /usuarios`, `GET /produtos*`; `/admin/reset-db` responde 403 sem `ADMIN_TOKEN` |
+
+| Rota | Acesso |
+|---|---|
+| `GET /`, `GET /health` | público (status, sem dados pessoais) |
+| `POST /login`, `POST /usuarios` | público (entrada e cadastro) |
+| `GET /produtos`, `/produtos/busca`, `/produtos/<id>` | público (catálogo da loja) |
+| `POST /pedidos` | logado; cliente só cria pedido para si |
+| `GET /usuarios/<id>`, `GET /pedidos/usuario/<id>` | dono ou admin |
+| `GET /usuarios`, `GET /pedidos`, `GET /relatorios/vendas` | admin |
+| `POST/PUT/DELETE /produtos`, `PUT /pedidos/<id>/status` | admin |
+| `POST /admin/reset-db` | `X-Admin-Token` |

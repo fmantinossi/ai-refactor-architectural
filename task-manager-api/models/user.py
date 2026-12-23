@@ -39,6 +39,12 @@ class User(CRUDMixin, db.Model):
     def is_admin(self):
         return self.role == ADMIN_ROLE
 
+    def delete_with_tasks(self, error_message="Erro ao deletar"):
+        """Remove o usuário e as tasks dele no mesmo commit."""
+        for task in Task.for_user(self.id):
+            db.session.delete(task)
+        self.remove(error_message)
+
     @classmethod
     def find_by_email(cls, email):
         return cls.query.filter_by(email=email).first()

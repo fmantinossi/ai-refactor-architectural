@@ -125,3 +125,56 @@ Total: 16 findings
 ================================
 
 Phase 2 complete. Proceed with refactoring (Phase 3)? [y/n]
+
+---
+
+# Segunda execução (2026-12-23)
+
+Auditoria do código já refatorado, com a skill revisada (verificação de SQL/acesso a dados nos controllers e PB-18). Linhas referem-se ao código **antes** das correções desta execução (commit `9208c02`). O relatório acima é o da primeira execução e foi mantido como estava. O pedido desta revisão foi tratado como o `y` da Fase 2; não houve pausa separada.
+
+```
+================================
+ARCHITECTURE AUDIT REPORT
+================================
+Project: ecommerce-api-legacy
+Stack:   JavaScript + Express
+
+## Summary
+CRITICAL: 0 | HIGH: 1 | MEDIUM: 1 | LOW: 0
+Deprecated APIs: none found
+
+## Findings
+
+### [HIGH] R-01 — SQL dentro do controller (AP-07)
+File: src/controllers/userController.js:7-9
+Description: Três `DELETE` executados no controller via `tx.run`. A verificação anterior só procurava o import da conexão, que aqui chega por injeção.
+Impact: Persistência acoplada ao caso de uso; o F-08 da primeira execução ficou aplicado pela metade.
+Recommendation: `userModel.deleteWithDependents(id)` com a transação dentro do model (Playbook PB-06).
+
+### [MEDIUM] R-02 — Checkout usa conta existente sem conferir a senha (OTHER)
+File: src/controllers/checkoutController.js:17-27
+Description: Se o e-mail já existe, a matrícula é feita na conta sem verificar `pwd`.
+Impact: Quem sabe o e-mail de outra pessoa matricula essa conta em um curso (pagando com o próprio cartão).
+Recommendation: Exigir e verificar a senha quando o usuário já existe (Playbook PB-08).
+
+
+================================
+Total: 2 findings
+================================
+```
+
+## Resultado da Fase 3
+
+R-01 e R-02 resolvidos. Após o R-01, 12 requisições antes e depois, 12 idênticas (inclusive o relatório após o DELETE em cascata). O R-02 foi corrigido em seguida: conta existente exige `pwd` correta, conferida antes da cobrança, senão 401. No roteiro ampliado para 18 requisições, mudam só os casos de conta existente com senha errada ou ausente (e o relatório final, que deixa de contar essas matrículas).
+
+| Verificação | Resultado |
+|---|---|
+| A: import da conexão em controllers/routes/services | 0 |
+| B: SQL e acesso direto a dados em controllers/routes/services | 0 (antes: 3) |
+| C: rotas sem token | sem mudança nas rotas |
+
+| Rota | Acesso |
+|---|---|
+| `POST /api/checkout` | público para cadastro e compra; conta existente exige a senha |
+| `GET /api/admin/financial-report` | `X-Admin-Token` |
+| `DELETE /api/users/:id` | `X-Admin-Token` |

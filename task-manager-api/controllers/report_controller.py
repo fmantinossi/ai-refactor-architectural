@@ -2,7 +2,6 @@
 from datetime import timedelta
 
 from config.settings import HIGH_PRIORITY_MAX, RECENT_DAYS
-from database import db
 from models import Category, Task, User
 from utils.dates import utcnow
 from utils.errors import NotFoundError
@@ -23,8 +22,8 @@ def summary_report():
         'generated_at': str(now),
         'overview': {
             'total_tasks': sum(by_status.values()),
-            'total_users': User.query.count(),
-            'total_categories': Category.query.count(),
+            'total_users': User.count(),
+            'total_categories': Category.count(),
         },
         'tasks_by_status': {s: by_status.get(s, 0)
                             for s in ('pending', 'in_progress', 'done', 'cancelled')},
@@ -50,7 +49,7 @@ def summary_report():
 
 
 def user_report(user_id):
-    user = db.session.get(User, user_id)
+    user = User.find_by_id(user_id)
     if not user:
         raise NotFoundError('Usuário não encontrado')
 

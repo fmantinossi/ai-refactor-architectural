@@ -74,13 +74,22 @@ Regras de qualidade: mínimo de 5 findings quando o código os justificar; pelo 
    - Projeto monolítico/desestruturado → criar todas as camadas.
    - Projeto parcialmente em camadas → manter o que já está correto, mover lógica de negócio das rotas para controllers/services, extrair config, centralizar erros. **Não reescreva do zero o que já funciona.**
 4. Aplique as transformações do playbook, na ordem: config → database/models → controllers → views/routes → middlewares/error handling → entry point (composition root). Use o idioma e as convenções da stack detectada (não imponha estrutura Python em Node ou vice-versa).
-   **Aplique cada Recommendation do finding por inteiro, não só a primeira metade.** Para cada finding resolvido, releia o campo `Recommendation` do relatório e confirme que *todas* as ações citadas foram feitas (ex.: "conexão no módulo de database **e** injeção nos models" exige as duas). Ao terminar o passo 4, faça um grep de verificação: nenhum model/controller/service pode importar o módulo de database/conexão diretamente (Node: `require('../database')`; Python: `from database import`/`get_db()` dentro de models); só o composition root importa a conexão e a entrega por parâmetro (`createXModel(db)`, `UserModel(db)`).
+   **Aplique cada Recommendation do finding por inteiro, não só a primeira metade.** Para cada finding resolvido, releia o campo `Recommendation` do relatório e confirme que *todas* as ações citadas foram feitas (ex.: "conexão no módulo de database **e** injeção nos models" exige as duas). Ao terminar o passo 4, rode as **três verificações de camadas e acesso** abaixo.
 5. Preserve rotas, métodos HTTP, nomes de campos e status codes originais.
 6. Remova arquivos obsoletos que foram totalmente substituídos.
 7. **Valide** (obrigatório):
    - Instale dependências se necessário; rode o app (em background) e confirme que **inicia sem erros**.
    - Repita cada request do baseline e compare com o original; todos os endpoints devem responder com os mesmos status/formato.
-   - Confira finding a finding que a Recommendation foi aplicada integralmente (inclusive injeção de dependência: grep por `require('../database')` / import direto de conexão em `models/`, `controllers/`, `services/` deve retornar vazio).
+   - Confira finding a finding que a Recommendation foi aplicada integralmente.
+   - **Verificação A, import da conexão** (`models/`, `controllers/`, `services/`): grep por `require('../database')`, `from database import`, `get_db()`. Em `controllers/` e `services/` deve retornar vazio. Em `models/`, só é aceito quando o ORM exige a instância para declarar a classe (ex.: `db.Model` do Flask-SQLAlchemy) ou quando a conexão é por request (`get_db()` em projeto Flask sem ORM).
+   - **Verificação B, SQL e acesso a dados dentro dos controllers** (rode também em `routes/`/`views/` e `services/`), deve retornar vazio. Procurar só o import não basta, porque a conexão injetada permite escrever SQL no controller sem importar nada. Ajuste as pastas à estrutura do projeto:
+     ```bash
+     # SQL literal
+     grep -rniE "(select .+ from |insert into |update [a-z_]+ set |delete from )" controllers routes views services
+     # chamadas diretas à conexão ou ao ORM
+     grep -rnE "db\.session|\.query\b|\.execute\(|\b(db|tx|conn|cursor)\.(run|get|all|execute)\(" controllers routes views services
+     ```
+   - **Verificação C, proteção de rotas** (PB-18): monte a tabela de todas as rotas com o nível de acesso, **incluindo as de leitura**. Em cada rota protegida, faça request sem token (espera 401) e, quando houver dono ou papel, com o token de outro usuário (espera 403). Rota pública precisa de justificativa na tabela.
    - Faça um grep final pelos sinais de detecção do catálogo para confirmar que os anti-patterns CRITICAL/HIGH reportados não existem mais.
    - Pare o processo que você iniciou.
    - Se algo falhar, corrija e valide de novo; não declare sucesso sem evidência.
@@ -96,12 +105,17 @@ PHASE 3: REFACTORING COMPLETE
 ## Findings Resolved
 <quantos por severidade foram resolvidos / quais ficaram pendentes e por quê>
 
+## Route Access
+<tabela método + path → público (com justificativa) | logado | dono-ou-admin | admin>
+
 ## Behavior Changes
 <mudanças intencionais de contrato, ex.: senha removida do payload; ou "none">
 
 ## Validation
   ✓/✗ Application boots without errors
   ✓/✗ All endpoints respond correctly (<N>/<N>)
+  ✓/✗ No SQL or direct data access in controllers/routes/services
+  ✓/✗ Protected routes reject anonymous (401) and other users (403)
   ✓/✗ Zero CRITICAL/HIGH anti-patterns remaining
 ================================
 ```

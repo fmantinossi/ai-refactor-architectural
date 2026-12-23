@@ -10,6 +10,14 @@ logger = logging.getLogger(__name__)
 
 
 class CRUDMixin:
+    @classmethod
+    def find_by_id(cls, entity_id):
+        return db.session.get(cls, entity_id)
+
+    @classmethod
+    def count(cls):
+        return cls.query.count()
+
     def save(self, error_message="Erro ao salvar"):
         try:
             db.session.add(self)
