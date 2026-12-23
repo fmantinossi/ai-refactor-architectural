@@ -1,26 +1,31 @@
 """Casos de uso de tasks."""
-from config.settings import DEFAULT_PRIORITY, DEFAULT_STATUS
+from config.settings import ADMIN_ROLE, DEFAULT_PRIORITY, DEFAULT_STATUS
 from models import Category, Task, User
 from services.notification_service import notification_service
 from utils.dates import utcnow
-from utils.errors import NotFoundError, ValidationError
+from utils.errors import ForbiddenError, NotFoundError, ValidationError
 from utils.validators import (
     normalize_tags, parse_due_date, parse_int_arg, require_json, validate_priority,
     validate_status, validate_title,
 )
-from database import db
 
 
 def _task_or_404(task_id):
-    task = db.session.get(Task, task_id)
+    task = Task.find_by_id(task_id)
     if not task:
         raise NotFoundError('Task não encontrada')
     return task
 
 
+def _check_owner(owner_id, caller):
+    """Só o dono da task ou um admin; task sem dono é restrita a admin."""
+    if caller['role'] != ADMIN_ROLE and owner_id != caller['id']:
+        raise ForbiddenError('Você só pode criar, alterar ou apagar as suas tasks')
+
+
 def _check_user(user_id):
     if user_id:
-        user = db.session.get(User, user_id)
+        user = User.find_by_id(user_id)
         if not user:
             raise NotFoundError('Usuário não encontrado')
         return user
@@ -28,7 +33,7 @@ def _check_user(user_id):
 
 
 def _check_category(category_id):
-    if category_id and not db.session.get(Category, category_id):
+    if category_id and not Category.find_by_id(category_id):
         raise NotFoundError('Categoria não encontrada')
 
 
@@ -46,8 +51,9 @@ def get_task(task_id):
     return _task_or_404(task_id).to_dict(include_overdue=True), 200
 
 
-def create_task(data):
+def create_task(data, caller):
     require_json(data)
+    _check_owner(data.get('user_id'), caller)
     if not data.get('title'):
         raise ValidationError('Título é obrigatório')
     title = validate_title(data['title'])
@@ -67,9 +73,12 @@ def create_task(data):
     return task.to_dict(), 201
 
 
-def update_task(task_id, data):
+def update_task(task_id, data, caller):
     task = _task_or_404(task_id)
+    _check_owner(task.user_id, caller)
     require_json(data)
+    if 'user_id' in data:  # não-admin não transfere nem deixa a task sem dono
+        _check_owner(data['user_id'], caller)
 
     if 'title' in data:
         task.title = validate_title(data['title'])
@@ -95,8 +104,10 @@ def update_task(task_id, data):
     return task.to_dict(), 200
 
 
-def delete_task(task_id):
-    _task_or_404(task_id).remove('Erro ao deletar')
+def delete_task(task_id, caller):
+    task = _task_or_404(task_id)
+    _check_owner(task.user_id, caller)
+    task.remove('Erro ao deletar')
     return {'message': 'Task deletada com sucesso'}, 200
 
 

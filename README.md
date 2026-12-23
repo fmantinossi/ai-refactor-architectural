@@ -85,7 +85,7 @@ Arquitetura: já tem `models/`, `routes/`, `services/`, `utils/`, mas sem contro
     ├── 02-anti-patterns-catalog.md       # Fase 2: 20 anti-patterns + tabela de APIs deprecated
     ├── 03-report-template.md             # Fase 2: formato do relatório
     ├── 04-mvc-guidelines.md              # Fase 3: estrutura alvo e responsabilidades
-    └── 05-refactoring-playbook.md        # Fase 3: 17 transformações antes/depois
+    └── 05-refactoring-playbook.md        # Fase 3: 18 transformações antes/depois
 ```
 
 ### Decisões de design
@@ -117,6 +117,8 @@ Arquitetura: já tem `models/`, `routes/`, `services/`, `utils/`, mas sem contro
 ---
 
 ## C) Resultados
+
+> As seções abaixo até "Segunda execução" descrevem a primeira execução.
 
 > **Nota de transparência sobre a execução:** as 3 execuções foram feitas em uma única sessão do Claude Code, carregando a skill via a ferramenta `Skill` e seguindo o `SKILL.md` de cada projeto (fases 1 e 2 impressas, pausa no `[y/n]`, confirmação `y` e fase 3). Não foram 3 chamadas separadas de `claude "/refactor-arch"` dentro de cada pasta. Para reproduzir exatamente como no enunciado, use os comandos da seção D.
 
@@ -193,11 +195,28 @@ INFO LMS API rodando na porta 3055
 INFO Processando pagamento de 497 no cartão ****4444
 ```
 
+### Segunda execução (revisão)
+
+A revisão do exercício apontou dois pontos que a primeira execução deixou abertos: três `DELETE` no `userController.js` (ecommerce) e as leituras de usuários públicas (task-manager). A causa estava na skill: a Fase 3 só procurava o import da conexão, e o playbook não tinha um padrão para proteger rotas. Ajustes feitos:
+
+- **SKILL.md:** três verificações obrigatórias (import da conexão, **SQL e acesso direto a dados nos controllers**, tabela de acesso de todas as rotas com testes de 401/403).
+- **Playbook:** novo **PB-18**, proteção de rotas antes/depois, cobrindo leitura e checagem de dono; PB-06 mostra o SQL no model.
+- **Catálogo:** AP-05 passa a incluir leituras e IDOR; AP-07 vale mesmo com conexão injetada.
+
+A skill foi rodada de novo nos 3 projetos, e cada relatório ganhou a seção "Segunda execução". O projeto 1 tinha o mesmo problema de rotas abertas, e os dois projetos Python aceitavam um `SECRET_KEY` padrão público. Também foram resolvidos os dois findings MEDIUM encontrados nela: checkout em conta existente sem senha (projeto 2) e escrita de tasks/categorias sem checagem de dono (projeto 3).
+
 ### Mudanças intencionais de contrato (correções de segurança)
 
 - **P1:** senhas com hash (pbkdf2) e fora das respostas; `/admin/query` removido; `/admin/reset-db` exige `X-Admin-Token`; `/health` sem segredos; validação do PUT de produto igual ao POST.
 - **P2:** rotas admin exigem `X-Admin-Token`; novo usuário no checkout exige `pwd`; pagamento recusado não cria usuário; DELETE remove matrículas e pagamentos; erros em JSON; senhas com scrypt.
 - **P3:** `password` fora das respostas; hash pbkdf2; login devolve token assinado (antes um token falso fixo); POST/PUT/DELETE de tasks e categorias e PUT de usuário exigem `Authorization: Bearer`; DELETE de usuário exige admin; criar usuário com `role` diferente de `user` exige admin; erros 404 de rota em JSON.
+
+**Da segunda execução:**
+
+- **P1:** o login devolve `token`; usuários, pedidos, relatório de vendas e escrita de produtos exigem `Authorization: Bearer` (admin ou dono; tabela em [`reports/audit-project-1.md`](reports/audit-project-1.md)).
+- **P2:** checkout com e-mail já cadastrado exige a senha correta (senão 401).
+- **P3:** todas as rotas exigem token, exceto `/`, `/health`, `/login` e `POST /users`. Tasks só são escritas pelo dono ou por admin; categorias, só por admin.
+- **P1 e P3:** sem `SECRET_KEY` no ambiente, os tokens deixam de valer quando o app reinicia (e não funcionam com vários processos).
 
 ### Observações sobre o comportamento da skill em stacks diferentes
 
@@ -247,6 +266,6 @@ curl -s localhost:5000/health
 npm start &                  # porta 3000
 curl -s -X POST localhost:3000/api/checkout -H 'Content-Type: application/json' \
   -d '{"usr":"Ana","eml":"ana@x.com","pwd":"abc","c_id":2,"card":"4111222233334444"}'
-curl -s localhost:3000/api/admin/financial-report
+curl -s localhost:3000/api/admin/financial-report -H 'X-Admin-Token: <token>'   # suba com ADMIN_TOKEN=<token>
 ```
 O arquivo `api.http` (projeto 2) e as rotas em cada `README.md` de projeto listam os endpoints para conferir.

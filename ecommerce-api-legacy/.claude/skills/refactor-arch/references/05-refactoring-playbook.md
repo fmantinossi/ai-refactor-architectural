@@ -4,7 +4,7 @@ Transformações concretas, com antes/depois. Os exemplos usam Python/Flask e No
 
 Ao validar, suba o servidor numa porta própria (`PORT=5055`) e encerre pelo PID guardado (`$!`): no macOS a porta 5000 é ocupada pelo AirPlay Receiver e o nome do processo vira `Python`, o que quebra `pkill -f python`.
 
-Ordem recomendada: PB-01 → PB-02/05 → PB-03/04 → PB-07/11 → PB-09/10/12 → PB-13..15 → entry point.
+Ordem recomendada: PB-01 → PB-02/05 → PB-03/04 → PB-07/11 → PB-18 → PB-09/10/12 → PB-13..15 → entry point.
 
 ---
 
@@ -20,9 +20,10 @@ app.run(host="0.0.0.0", port=5000, debug=True)
 ```python
 # config/settings.py
 import os
+import secrets
 
 class Settings:
-    SECRET_KEY = os.environ.get("SECRET_KEY", "dev-only-change-me")
+    SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)  # nunca um default público: assina tokens
     DEBUG = os.environ.get("FLASK_DEBUG", "0") == "1"
     HOST = os.environ.get("HOST", "127.0.0.1")
     PORT = int(os.environ.get("PORT", "5000"))
@@ -194,7 +195,27 @@ try:
 except Exception:
     db.rollback(); raise
 ```
-**Node (sqlite3):** `db.serialize(() => { db.run('BEGIN'); ...; db.run('COMMIT') })` com `ROLLBACK` no erro, ou encapsule em helper `runInTransaction(async tx => {...})`. Em delete de pai, remova/trate filhos na mesma transação (`DELETE FROM enrollments WHERE user_id = ?`).
+**Node (sqlite3):** `db.serialize(() => { db.run('BEGIN'); ...; db.run('COMMIT') })` com `ROLLBACK` no erro, ou encapsule em helper `runInTransaction(async tx => {...})`. Em delete de pai, remova/trate filhos na mesma transação, **com o SQL no model**: o controller só chama o método.
+
+**Antes (SQL no controller)**
+```js
+const deleteUser = async (req, res) => {
+  await db.runInTransaction(async (tx) => {
+    await tx.run('DELETE FROM enrollments WHERE user_id = ?', [id]);
+    await tx.run('DELETE FROM users WHERE id = ?', [id]);
+  });
+};
+```
+**Depois**
+```js
+// models/userModel.js
+deleteWithDependents: (id) => db.runInTransaction(async (tx) => {
+  await tx.run('DELETE FROM enrollments WHERE user_id = ?', [id]);
+  await tx.run('DELETE FROM users WHERE id = ?', [id]);
+}),
+// controllers/userController.js
+await models.user.deleteWithDependents(Number(req.params.id));
+```
 
 ---
 
@@ -439,3 +460,72 @@ module.exports = app;
 // src/server.js (ou bloco final de app.js): app.listen(config.port)
 ```
 Mantenha o comando de start original funcionando (`python app.py`, `npm start`).
+
+---
+
+## PB-18 — Proteger rotas, inclusive as de leitura (AP-05)
+
+Proteger só `POST`/`PUT`/`DELETE` deixa os dados expostos: quem lê não precisa escrever para causar dano. Parta de **negar por padrão** e classifique cada rota:
+
+| Nível | Quando usar | Sem token | Usuário sem direito |
+|---|---|---|---|
+| público | cadastro, login, health, catálogo aberto (justifique) | 200 | 200 |
+| logado | dados compartilhados entre os usuários do sistema | 401 | não se aplica |
+| dono-ou-admin | dados de **um** usuário (perfil, tarefas, pedidos, relatório individual) | 401 | 403 |
+| admin | listagens de usuários, relatórios agregados, operações destrutivas | 401 | 403 |
+
+**Antes (Flask)**
+```python
+@user_bp.get('/users')                      # qualquer um lista e-mails e papéis
+def get_users(): return respond(ctrl.list_users())
+
+@user_bp.get('/users/<int:user_id>')        # trocar o id mostra outra pessoa
+def get_user(user_id): return respond(ctrl.get_user(user_id))
+```
+**Depois**
+```python
+# middlewares/auth.py
+def login_required(view):
+    @wraps(view)
+    def wrapper(*args, **kwargs):
+        g.current_user = _authenticate()            # 401 se token ausente/inválido
+        return view(*args, **kwargs)
+    return wrapper
+
+def self_or_admin_required(param="user_id"):
+    def decorator(view):
+        @wraps(view)
+        @login_required
+        def wrapper(*args, **kwargs):
+            if g.current_user["role"] != ADMIN_ROLE and g.current_user["id"] != kwargs[param]:
+                raise ForbiddenError("Acesso negado")   # antes do 404: não revela quais ids existem
+            return view(*args, **kwargs)
+        return wrapper
+    return decorator
+
+# routes/user_routes.py
+@user_bp.get('/users')
+@admin_required
+def get_users(): return respond(ctrl.list_users())
+
+@user_bp.get('/users/<int:user_id>')
+@self_or_admin_required()
+def get_user(user_id): return respond(ctrl.get_user(user_id))
+```
+**Antes (Express)**
+```js
+router.get('/users', wrap(userController.list));
+router.get('/users/:id', wrap(userController.get));
+```
+**Depois**
+```js
+// middlewares/auth.js
+const selfOrAdmin = (param = 'id') => (req, res, next) => {
+  if (req.user.role === 'admin' || req.user.id === Number(req.params[param])) return next();
+  return next(new ForbiddenError('Acesso negado'));
+};
+// routes
+router.get('/users', requireAuth, requireAdmin, wrap(userController.list));
+router.get('/users/:id', requireAuth, selfOrAdmin(), wrap(userController.get));
+```
+Se o projeto não tem autenticação de usuário, crie token assinado no login (`itsdangerous`, JWT) antes de proteger. Se não tem login nenhum, proteja com token administrativo vindo da config. Proteger uma leitura **muda o contrato**: liste a rota em `Behavior Changes`.

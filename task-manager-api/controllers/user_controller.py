@@ -1,6 +1,5 @@
 """Casos de uso de usuários e login."""
 from config.settings import ADMIN_ROLE, DEFAULT_ROLE
-from database import db
 from middlewares.auth import current_user
 from models import Task, User
 from models.base import commit_or_fail
@@ -14,7 +13,7 @@ from utils.validators import (
 
 
 def _user_or_404(user_id):
-    user = db.session.get(User, user_id)
+    user = User.find_by_id(user_id)
     if not user:
         raise NotFoundError('Usuário não encontrado')
     return user
@@ -94,10 +93,7 @@ def update_user(user_id, data, caller):
 
 
 def delete_user(user_id):
-    user = _user_or_404(user_id)
-    for task in Task.for_user(user_id):
-        db.session.delete(task)
-    user.remove('Erro ao deletar')  # tasks e usuário saem no mesmo commit
+    _user_or_404(user_id).delete_with_tasks('Erro ao deletar')
     return {'message': 'Usuário deletado com sucesso'}, 200
 
 

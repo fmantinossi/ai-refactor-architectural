@@ -1,9 +1,11 @@
 """Configuração central. Segredos e ambiente vêm de variáveis de ambiente."""
 import os
+import secrets
 
 
 class Settings:
-    SECRET_KEY = os.environ.get("SECRET_KEY", "dev-only-change-me")
+    # Assina os tokens. Sem a variável, é aleatória e os tokens expiram no restart.
+    SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
     SQLALCHEMY_DATABASE_URI = os.environ.get("DATABASE_URL", "sqlite:///tasks.db")
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     DEBUG = os.environ.get("FLASK_DEBUG", "0") == "1"

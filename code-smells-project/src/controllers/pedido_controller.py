@@ -1,12 +1,15 @@
 """Fluxo e regras de pedidos: precificação, validação de estoque e notificações."""
+from src.config.settings import TIPO_ADMIN
 from src.models import pedido_model, produto_model
 from src.services import notification_service
-from src.utils.errors import ValidationError
+from src.utils.errors import ForbiddenError, ValidationError
 from src.utils.validators import validate_pedido, validate_status_pedido
 
 
-def criar(dados):
+def criar(dados, solicitante):
     usuario_id, itens = validate_pedido(dados)
+    if solicitante["tipo"] != TIPO_ADMIN and usuario_id != solicitante["id"]:
+        raise ForbiddenError("Você só pode criar pedidos para o seu usuário", sucesso=False)
 
     total, precificados = 0, []
     for item in itens:

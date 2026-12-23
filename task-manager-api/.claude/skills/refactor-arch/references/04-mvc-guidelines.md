@@ -36,7 +36,7 @@ Node/Express: `src/config/index.js`, `src/database/index.js`, `src/models/*.js`,
 ### Controllers (Controller)
 - Orquestram o caso de uso: recebem dados já extraídos da requisição, validam, chamam models/services, aplicam regras de negócio, decidem o resultado.
 - Contêm a **lógica de negócio** (cálculo de total/desconto, transição de status, regras de estoque). Se a regra for grande/reutilizável, extraia para `services/` chamado pelo controller.
-- Não montam SQL, não conhecem detalhes de conexão.
+- Não montam SQL, não conhecem detalhes de conexão e não chamam a conexão nem o ORM diretamente, mesmo quando a recebem por injeção: pedem a operação ao model.
 - Lançam exceções de domínio (`NotFoundError`, `ValidationError`) em vez de montar respostas de erro repetidas; o error handler centralizado converte em HTTP.
 - Dependências (db, serviços) recebidas por injeção (parâmetro/construtor/factory). Models e controllers nunca importam o módulo de conexão; só o composition root o faz.
 
@@ -68,6 +68,7 @@ Node/Express: `src/config/index.js`, `src/database/index.js`, `src/models/*.js`,
 - [ ] Routes só mapeiam URL → controller
 - [ ] Controllers concentram o fluxo e as regras de negócio
 - [ ] Error handling centralizado
+- [ ] Toda rota tem nível de acesso definido, inclusive as de leitura (PB-18)
 - [ ] Entry point claro (composition root)
 - [ ] App inicia sem erros; endpoints originais respondem como antes
 

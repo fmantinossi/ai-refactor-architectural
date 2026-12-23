@@ -17,7 +17,7 @@ function createApp(db = database) {
   const router = createRouter({
     checkoutController: createCheckoutController({ db, models }),
     reportController: createReportController({ models }),
-    userController: createUserController({ db }),
+    userController: createUserController({ models }),
   });
   const instance = express();
   instance.use(express.json());

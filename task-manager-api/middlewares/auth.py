@@ -27,6 +27,17 @@ def login_required(view):
     return wrapper
 
 
+def self_or_admin_required(view):
+    """Só o dono do recurso (<user_id> da rota) ou um admin."""
+    @wraps(view)
+    @login_required
+    def wrapper(*args, **kwargs):
+        if g.current_user["role"] != ADMIN_ROLE and g.current_user["id"] != kwargs["user_id"]:
+            raise ForbiddenError("Acesso negado")  # antes do 404: não revela quais ids existem
+        return view(*args, **kwargs)
+    return wrapper
+
+
 def admin_required(view):
     @wraps(view)
     def wrapper(*args, **kwargs):

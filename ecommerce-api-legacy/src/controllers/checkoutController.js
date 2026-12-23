@@ -2,7 +2,7 @@ const config = require('../config');
 const passwordService = require('../services/passwordService');
 const paymentService = require('../services/paymentService');
 const cache = require('../services/cacheService');
-const { ValidationError, NotFoundError } = require('../utils/errors');
+const { ValidationError, AuthenticationError, NotFoundError } = require('../utils/errors');
 
 // Dependências (conexão e models) injetadas pelo composition root.
 // Payload mantido (usr, eml, pwd, c_id, card); nomes internos descritivos.
@@ -16,6 +16,11 @@ const createCheckoutController = ({ db, models }) => async function checkout(req
 
   const existingUser = await userModel.findByEmail(email);
   if (!existingUser && !password) throw new ValidationError('Senha é obrigatória para novo usuário');
+
+  // Conta existente só é usada por quem sabe a senha dela (conferida antes de cobrar).
+  if (existingUser && !(password && await passwordService.verifyPassword(password, existingUser.pass))) {
+    throw new AuthenticationError('Credenciais inválidas');
+  }
 
   const status = paymentService.charge(card, course.price);
   if (status === config.paymentStatus.denied) throw new ValidationError('Pagamento recusado');

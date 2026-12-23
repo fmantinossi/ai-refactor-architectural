@@ -1,7 +1,7 @@
 from flask import Blueprint
 
 from src.controllers import sistema_controller as ctrl
-from src.middlewares.auth import require_admin
+from src.middlewares.auth import admin_required, require_admin
 from src.views.helpers import respond
 
 bp = Blueprint("sistema", __name__)
@@ -18,6 +18,7 @@ def health_check():
 
 
 @bp.get("/relatorios/vendas")
+@admin_required
 def relatorio_vendas():
     return respond(ctrl.relatorio_vendas())
 

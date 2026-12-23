@@ -30,7 +30,8 @@ Cada item: **ID — Nome (severidade)**, sinais de detecção concretos (greppá
 **Impacto:** credenciais recuperáveis; tomada de contas.
 
 ### AP-05 — Endpoints administrativos/destrutivos sem autenticação (CRITICAL) → PB-01, PB-07
-**Sinais:** rotas `/admin/reset-db`, `/admin/query`, `DELETE` de recursos sem verificação de identidade/papel; ausência total de middleware de auth; token falso (`'fake-jwt-token-' + id`).
+**Sinais:** rotas `/admin/reset-db`, `/admin/query`, `DELETE` de recursos sem verificação de identidade/papel; ausência total de middleware de auth; token falso (`'fake-jwt-token-' + id`). **Leitura também conta:** `GET` que devolve dados pessoais ou de negócio de usuários (`/users`, `/users/<id>`, `/users/<id>/tasks`, pedidos, relatórios) sem autenticação, ou autenticado mas sem checar o dono do recurso (IDOR: trocar o `id` na URL mostra os dados de outra pessoa).
+**Como verificar:** liste **todas** as rotas, inclusive as `GET`, com o nível de acesso de cada uma (público, logado, dono-ou-admin, admin). Rota sem proteção e sem justificativa escrita para ser pública é ocorrência.
 **Impacto:** qualquer cliente apaga/lê todo o banco.
 
 ---
@@ -42,7 +43,7 @@ Cada item: **ID — Nome (severidade)**, sinais de detecção concretos (greppá
 **Impacto:** regra duplicada, não testável sem HTTP.
 
 ### AP-07 — Acesso a dados misturado com Controller/View (HIGH) → PB-03
-**Sinais:** `get_db()`/`db.session`/`Model.query` dentro de handlers de rota; controller importando o módulo de banco; SQL fora de models/repositories.
+**Sinais:** `get_db()`/`db.session`/`Model.query` dentro de handlers de rota; controller importando o módulo de banco; SQL fora de models/repositories. **SQL dentro de controller é ocorrência mesmo que a conexão chegue por injeção** (`tx.run('DELETE FROM ...')` não importa nada e continua sendo acesso a dados).
 **Impacto:** acoplamento camada de apresentação ↔ persistência.
 
 ### AP-08 — Estado global mutável / acoplamento sem DI (HIGH) → PB-05
